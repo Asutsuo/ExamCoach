@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="omnidesk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ScoreDesk — Treinador Tático de Provas &amp; Chutes</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="js/questions-bank.js"></script>
+    <script defer src="js/procedural-gen.js"></script>
+    <script defer src="js/engine.js"></script>
+    <script defer src="js/app.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <!-- Header estilo OmniDesk -->
+      <header class="hero-header">
+        <div class="hero-top">
+          <div class="brand-wrap">
+            <div class="brand-badge">S</div>
+            <div class="brand-text">
+              <h1>ScoreDesk</h1>
+              <p>
+                Treinador tático de concursos: resolução completa, eliminação rápida e gabarito residual (padrão Cesgranrio)
+              </p>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <div class="control-group">
+              <label for="themeSelect">Tema</label>
+              <select id="themeSelect" aria-label="Tema visual">
+                <option value="omnidesk">OmniDesk (Claro)</option>
+                <option value="sage">Sage (Claro)</option>
+                <option value="aurora">Aurora (Claro)</option>
+                <option value="dune">Dune (Claro)</option>
+                <option value="atlantic">Atlantic (Escuro)</option>
+                <option value="plum">Plum (Escuro)</option>
+                <option value="eclipse">Eclipse (Escuro)</option>
+              </select>
+            </div>
+            <button class="ghost-button btn-sm" id="openWelcomeBtn" type="button">
+              Como Funciona
+            </button>
+            <button class="ghost-button btn-sm" id="openImportBtn" type="button">
+              Importar Simulado
+            </button>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="control-group">
+            <label for="trainingMode">Modo de Treino</label>
+            <select id="trainingMode">
+              <option value="full" selected>Prova Completa (2 Passadas)</option>
+              <option value="hybrid">Reta Final Direta (Híbrido)</option>
+              <option value="xray">Raio-X de Eliminação (15s)</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="totalQ">Questões</label>
+            <select id="totalQ">
+              <option value="30">30 questões</option>
+              <option value="50" selected>50 questões</option>
+              <option value="70">70 questões</option>
+            </select>
+          </div>
+          <div class="control-group" id="certainPctGroup">
+            <label for="certainPct">Certezas Iniciais</label>
+            <select id="certainPct">
+              <option value="0.70">70% resolvidas</option>
+              <option value="0.80" selected>80% resolvidas</option>
+              <option value="0.86">86% resolvidas</option>
+            </select>
+          </div>
+          <div class="control-group" id="certainAccGroup">
+            <label for="certainAccuracy">Realismo Certezas</label>
+            <select id="certainAccuracy">
+              <option value="1.00">100% (Otimista)</option>
+              <option value="0.92" selected>92% (Realista)</option>
+              <option value="0.85">85% (Prova Difícil)</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="timerPreset">Cronômetro</label>
+            <select id="timerPreset">
+              <option value="0">Sem limite</option>
+              <option value="10800" selected>3h (Prova Completa)</option>
+              <option value="14400">4h (Prova Longa)</option>
+              <option value="3600">1h (Simulado Médio)</option>
+              <option value="600">10 min (Reta Final)</option>
+              <option value="300">5 min (Reta Final)</option>
+              <option value="180">3 min (Turbo)</option>
+            </select>
+          </div>
+          <button class="accent-button" id="newExamBtn" type="button">
+            Nova Prova
+          </button>
+        </div>
+      </header>
+
+      <!-- Banner Contextual da Etapa Atual -->
+      <section id="phaseBanner" class="phase-banner">
+        <div id="phaseBannerText" class="phase-banner-text"></div>
+        <button id="enterFinalStretchBtn" class="accent-button btn-sm hidden" type="button">
+          Ir para Reta Final (Travar Certezas) →
+        </button>
+      </section>
+
+      <!-- Barra de Status e Controles Rápidos -->
+      <div class="status-strip">
+        <div class="timer-group">
+          <span style="font-size: 0.84rem; font-weight: 600">Tempo:</span>
+          <span id="timerDisplay" class="timer-badge">03:00:00</span>
+          <button id="timerToggleBtn" class="primary-button btn-sm" type="button">
+            ▶ Iniciar Prova
+          </button>
+          <span id="paceIndicator" class="pace-pill"></span>
+        </div>
+
+        <div class="mode-pills" aria-label="Modo de clique no cartão">
+          <span style="font-size: 0.76rem; color: var(--item-color); padding: 0 6px">
+            Clique:
+          </span>
+          <button id="modeGuessBtn" class="mode-pill active-guess" type="button">
+            Marcar / Chutar
+          </button>
+          <button id="modeElimBtn" class="mode-pill" type="button">
+            Eliminar ✕
+          </button>
+        </div>
+
+        <div id="pendingCounter" style="font-size: 0.84rem; font-weight: 700; color: var(--warning)"></div>
+      </div>
+
+      <div class="grid-layout">
+        <!-- Coluna Esquerda: Questão em Foco + Cartão Resposta -->
+        <div class="left-column">
+          <section id="questionFocusCard" class="panel">
+            <div class="panel-heading">
+              <h2 id="focusTitle">Questão em Foco — #01</h2>
+              <div class="question-focus-meta" id="focusMeta"></div>
+            </div>
+
+            <div id="focusStem" class="question-stem"></div>
+            <div id="focusOptions" class="options-list"></div>
+
+            <!-- Barra de Confiança (Passada 1 da Prova Completa) -->
+            <div id="confidenceBar" class="confidence-bar hidden">
+              <span style="font-size: 0.8rem; color: var(--item-color); font-weight: 600">
+                Classifique sua confiança nesta questão:
+              </span>
+              <div class="confidence-pills">
+                <button id="confCertainBtn" class="conf-btn" type="button">
+                  ✓ Tenho Certeza
+                </button>
+                <button id="confDoubtBtn" class="conf-btn" type="button">
+                  ? Dúvida (Revisar na Reta Final)
+                </button>
+              </div>
+            </div>
+
+            <div id="focusFeedback" class="distractor-feedback hidden"></div>
+
+            <div class="question-nav">
+              <button id="prevPendingBtn" class="secondary-button btn-sm" type="button">
+                ← Anterior
+              </button>
+              <span id="xrayTimerLabel" class="tag warning hidden"></span>
+              <button id="nextPendingBtn" class="secondary-button btn-sm" type="button">
+                Próxima →
+              </button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h3>Cartão-Resposta Virtual</h3>
+              <span id="streakSummaryBadge" style="font-size: 0.8rem; font-weight: 700"></span>
+            </div>
+
+            <div class="filter-pills" id="sheetFilterPills">
+              <button class="filter-pill active" data-filter="all" type="button">Todas</button>
+              <button class="filter-pill" data-filter="pending" type="button">Pendentes / Dúvidas</button>
+              <button class="filter-pill" data-filter="certain" type="button">Certezas</button>
+              <button class="filter-pill" data-filter="streaks" type="button">Com Trinca ⚠</button>
+              <button class="filter-pill hidden" id="filterWrongBtn" data-filter="wrong" type="button">Erradas</button>
+            </div>
+
+            <div class="legend">
+              <span><i class="dot" style="background: var(--default-color)"></i> Certeza</span>
+              <span><i class="dot" style="background: var(--detail-color)"></i> Resposta / Chute</span>
+              <span><i class="dot" style="background: var(--danger)"></i> Eliminada (✕ ou botão dir.)</span>
+              <span><i class="dot" style="background: var(--warning)"></i> Dúvida / Pendente</span>
+            </div>
+
+            <div id="answerSheet" class="sheet-columns"></div>
+
+            <div class="action-bar">
+              <button id="autoFillBtn" class="secondary-button" type="button">
+                Auto-Preencher Inteligente (Anti-Trinca)
+              </button>
+              <button id="gradeBtn" class="primary-button" type="button">
+                Corrigir Prova
+              </button>
+            </div>
+            <p class="tip-note">
+              Atalhos: <code>A–E</code> (ou <code>1–5</code>) para marcar, <code>Shift + A–E</code> para riscar e <code>←/→</code> para navegar.
+            </p>
+          </section>
+        </div>
+
+        <!-- Painel Lateral -->
+        <aside class="sidebar">
+          <!-- Radar Residual -->
+          <section class="panel" id="radarPanel">
+            <div class="panel-heading">
+              <h3>Radar do Gabarito Residual</h3>
+              <div class="radar-tabs">
+                <button class="radar-tab active" data-scope="all" type="button">Geral</button>
+                <button class="radar-tab" data-scope="basic" type="button">Básicos</button>
+                <button class="radar-tab" data-scope="specific" type="button">Específicos</button>
+              </div>
+            </div>
+            <p style="font-size: 0.79rem; color: var(--item-color)">
+              <span id="targetPerLetter"></span> — Sólido: certezas | Laranja: chutes/dúvidas.
+            </p>
+            <p class="radar-note">
+              A distribuição é uma heurística de treino e não prevê o gabarito oficial.
+            </p>
+            <div id="radarBars" class="radar-bars"></div>
+            <div id="recommendationBox" class="alert-box warning"></div>
+            <div id="streakAlertBox" class="alert-box danger hidden"></div>
+          </section>
+
+          <!-- Relatório Pós-Prova -->
+          <section id="reportCard" class="panel hidden">
+            <div class="panel-heading">
+              <h3>Diagnóstico Pós-Correção</h3>
+            </div>
+            <div id="reportContent" class="report-list"></div>
+          </section>
+
+          <!-- Estatísticas do Treino -->
+          <section class="panel">
+            <div class="panel-heading">
+              <h3>Estatísticas do Seu Treino</h3>
+              <button id="resetHistoryBtn" class="secondary-button btn-sm" type="button">
+                Zerar
+              </button>
+            </div>
+            <div class="stats-grid">
+              <div class="stat-box">
+                <div id="statLastRate" class="stat-value">—</div>
+                <div class="stat-label">Desempenho Atual</div>
+              </div>
+              <div class="stat-box">
+                <div id="statAvgRate" class="stat-value">0%</div>
+                <div class="stat-label">Média Chutes (vs 20% azar)</div>
+              </div>
+              <div class="stat-box">
+                <div id="statTotalGuesses" class="stat-value">0</div>
+                <div class="stat-label">Chutes Treinados</div>
+              </div>
+              <div class="stat-box">
+                <div id="statEliminationBoost" class="stat-value">—</div>
+                <div class="stat-label">Acerto c/ Eliminação</div>
+              </div>
+            </div>
+            <div id="historyChart" class="history-bars"></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Modal de Boas-Vindas & Tutoriais -->
+    <div id="welcomeModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2>Bem-vindo ao ScoreDesk</h2>
+        <p class="modal-subtitle">
+          Seu ambiente de treino tático para concursos no padrão <strong>Cesgranrio</strong>: resolva a prova com gestão de tempo e domine o chute estratégico nas questões difíceis.
+        </p>
+
+        <div class="mode-cards-grid">
+          <div class="mode-info-card">
+            <h3>1. Prova Completa (2 Passadas)</h3>
+            <p>
+              Todas as questões começam em branco com cronômetro real (ex: 3h). Na <strong>Passada 1</strong>, responda e classifique como <em>Certeza</em> ou <em>Dúvida</em>. Na <strong>Reta Final</strong>, suas certezas travam e o Radar Residual ajuda a chutar as restantes.
+            </p>
+          </div>
+          <div class="mode-info-card">
+            <h3>2. Reta Final Direta (Híbrido)</h3>
+            <p>
+              Ideal para treinar apenas os últimos 5 minutos da prova: o sistema já pré-preenche 70%–86% das questões como certezas e você treina eliminar absurdos e fechar o cartão-resposta com base estatística.
+            </p>
+          </div>
+          <div class="mode-info-card">
+            <h3>3. Raio-X de Eliminação (15s)</h3>
+            <p>
+              Treino puro de olho clínico! Você tem <strong>15 segundos por questão</strong> para riscar 2 ou 3 alternativas obviamente erradas (termos absolutos, valores fora de escala). O sistema pontua quantos distratores você eliminou sem riscar a certa.
+            </p>
+          </div>
+        </div>
+
+          <div class="rules-box">
+            <strong>Como interpretar o treino:</strong><br />
+            1. <strong>Confira o edital:</strong> regras de pontuação variam; este app não aplica penalidade por erro.<br />
+            2. <strong>Use o Radar como exercício:</strong> o gabarito gerado tem distribuição equilibrada, mas isso não prevê a prova real.<br />
+            3. <strong>Trate sequências como heurística:</strong> os alertas ajudam a praticar, sem garantir padrões em provas oficiais.
+          </div>
+
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px">
+          <label style="font-size: 0.82rem; color: var(--item-color); display: flex; align-items: center; gap: 6px; cursor: pointer">
+            <input type="checkbox" id="dontShowWelcomeChk" />
+            Não mostrar automaticamente ao abrir
+          </label>
+          <button id="closeWelcomeBtn" class="primary-button" type="button">
+            Começar a Treinar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Importar Simulado (OmniDesk / JSON) -->
+    <div id="importModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="panel-heading">
+          <h3>Importar Simulado (Padrão OmniDesk ou JSON)</h3>
+          <button id="closeImportBtn" class="secondary-button btn-sm" type="button">Fechar</button>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px">
+          <div class="radar-tabs" id="importFormatTabs">
+            <button class="radar-tab active" data-format="omnidesk" type="button">Texto Bruto (OmniDesk)</button>
+            <button class="radar-tab" data-format="json" type="button">JSON</button>
+          </div>
+          <label class="secondary-button btn-sm" style="cursor: pointer">
+            Carregar arquivo (.txt / .md)
+            <input type="file" id="importFileInput" accept=".txt,.md,.json" style="display: none" />
+          </label>
+        </div>
+
+        <p id="importFormatHint" style="font-size: 0.81rem; color: var(--item-color)">
+          Cole seu simulado completo no formato do OmniDesk (<code>[MATÉRIA: ...]</code>, <code>? enunciado</code>, <code>A) ... E)</code>, <code>= A</code>, <code>&gt; Resolução:</code> separados por <code>---</code>). As alternativas serão embaralhadas para evitar decoreba.
+        </p>
+
+        <textarea
+          id="importTextarea"
+          placeholder="[MATÉRIA: Informática]&#10;[INSTITUIÇÃO: CESGRANRIO]&#10;[ANO: 2023]&#10;&#10;? Enunciado da questão...&#10;&#10;A) Alternativa A&#10;B) Alternativa B&#10;C) Alternativa C&#10;D) Alternativa D&#10;E) Alternativa E&#10;&#10;= A&#10;&#10;> Resolução: Explicação..."
+        ></textarea>
+
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px">
+          <label style="font-size: 0.82rem; color: var(--text); display: flex; align-items: center; gap: 6px; cursor: pointer">
+            <input type="checkbox" id="onlyImportedChk" checked />
+            Usar <strong>apenas</strong> o simulado importado na prova
+          </label>
+          <span id="importPreviewStatus" style="font-size: 0.8rem; font-weight: 600; color: var(--item-color)"></span>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px">
+          <button id="clearImportedBtn" class="secondary-button btn-sm" type="button">
+            Limpar Importadas
+          </button>
+          <button id="saveImportBtn" class="primary-button btn-sm" type="button">
+            Importar e Gerar Prova
+          </button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
